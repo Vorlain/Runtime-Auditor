@@ -284,7 +284,7 @@ class RuntimeAuditorApp:
             # Scan for MMIO / Hardware Registers & Syscall / RPC IDs
             for m in re.finditer(r"\b0x(?:1[0-9A-Fa-f]{7}|04[0-9A-Fa-f]{6}|8000[0-9A-Fa-f]{4}|534E4446)\b", content):
                 mmio_addrs.add(m.group(0))
-            for m in re.finditer(r"(?:syscall|sid|fno|cmd|irq|cause)\s*==?\s*(0x[0-9A-Fa-f]+|\d+)", content, re.I):
+            for m in re.finditer(r"(?:(?:syscall|sid|fno|cmd|irq|cause)\s*==?\s*(0x[0-9A-Fa-f]+|\d+)|case\s+(0x[0-9A-Fa-f]{1,4})\s*:)", content, re.I):
                 syscalls_rpcs.add(f"{m.group(0)}  ({rel})")
 
         blob = "\n".join(full_code)
@@ -353,6 +353,7 @@ if __name__ == "__main__":
     root = tk.Tk()
     RuntimeAuditorApp(root)
     root.mainloop()
+
 
 
 
