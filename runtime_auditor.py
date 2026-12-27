@@ -10,7 +10,7 @@ class RuntimeAuditorApp:
         self.root.title("Runtime Auditor — Console Runtime Implementation Scanner")
         self.root.geometry("1150x780")
         self.root.configure(bg="#16181d")
-        self.root_dir = r"D:\Recompile Projects"
+        self.root_dir = r"D:\Recompile Projects" if os.path.isdir(r"D:\Recompile Projects") else os.getcwd()
         self.items = {}
         self.hw_faults = []
         self.report_text = ""
@@ -278,7 +278,7 @@ class RuntimeAuditorApp:
                     deactivated.append(f"  [DISABLED BLOCK #if 0] {rel}:{idx}: {stripped}")
                 elif re.search(r"\b(TODO|FIXME|STUB|UNIMPLEMENTED|DUMMY|NOT\s+IMPLEMENTED|DISABLED)\b", stripped, re.I):
                     deactivated.append(f"  [STUB / TODO MARKER]  {rel}:{idx}: {stripped[:100]}")
-                elif re.match(r"^//.*\b(sce|cell|os|GX|DVD|Xam|XInput|gdFs|nj|Direct|init|driver|rpc|dma)\w+", stripped, re.I):
+                elif re.match(r"^//\s*(?:[A-Za-z_][A-Za-z0-9_:]*\s*=\s*)?[A-Za-z_][A-Za-z0-9_:]{2,}\s*\([^;]*\)\s*;", stripped):
                     deactivated.append(f"  [COMMENTED DRIVER]    {rel}:{idx}: {stripped[:100]}")
 
             # Scan for MMIO / Hardware Registers & Syscall / RPC IDs
@@ -353,6 +353,7 @@ if __name__ == "__main__":
     root = tk.Tk()
     RuntimeAuditorApp(root)
     root.mainloop()
+
 
 
 

@@ -3,12 +3,12 @@
         "detect": r"ps2_image\.bin|ps2_ee\.c|SLUS_|SCUS_|SLES_|EBOOT\.BIN|sce_|cell|libkernel|ps2_recomp|ps3|ps4|ps5|vita",
         "mod_regex": r"(?:cdrom0?:[^\x00-\x1F\"<>|]{3,55}|disc0:[^\x00-\x1F\"<>|]{3,55}|app0:[^\x00-\x1F\"<>|]{3,55}|[A-Za-z0-9_]{2,20}\.(?:IRX|NBM|PRX|SPRX|SELF|ERX)|(?:lib|sce|cell)[A-Za-z0-9_]{2,28})",
         "checks": [
-            ("Disc / UMD / GameCard / Blu-ray Drive & Laser Read", r"sceCdRead|sceUmd|sceIoOpen|cellFsOpen|sceKernelOpen"),
+            ("Disc / UMD / GameCard / Blu-ray Drive & Laser Read", r"sceCdRead|sceUmd|sceIoOpen|cellFsOpen|sceKernelOpen|ps2_master_on_iso|ps2_iso_read"),
             ("Spindle Status, Media Type & FileIO", r"sceCdStatus|DiskReady|0x007E24A0|ps2_iso_file"),
             ("Graphics Pipeline (GS/VU1, GE, GXM, RSX, GNM/AGC)", r"gif_dma|vu1|sceGe|sceGxm|cellGcm|sceGnm|sceAgc"),
-            ("Audio Engine (SPU, LIBSD, ATRAC, AudioOut)", r"libsdr|534E4446|PS2RNA|sceAudio|cellAudio"),
+            ("Audio Engine (SPU, LIBSD, ATRAC, AudioOut)", r"libsdr|534E4446|PS2RNA|sceAudio|cellAudio|sceSd|spu2|ps2_audio"),
             ("Input & Haptics (DualShock, DualSense, Vita Touch)", r"libpad2|sceCtrl|cellPad|scePad"),
-            ("Storage & Saves (MemCard, SaveData)", r"libmc2|sceUtilitySavedata|cellSaveData|sceSaveData"),
+            ("Storage & Saves (MemCard, SaveData)", r"libmc2|sceUtilitySavedata|cellSaveData|sceSaveData|sceMc|mc0:|MemoryCard"),
             ("Networking, RPCN & re-psn (DEV9, SMAP, EENET, sceNp)", r"eenet|dev9|smap|netcnf|sceNet|sceNp|rpcn|re-psn"),
             ("Kernel, SIF RPC & Threading", r"SIF_RPC|sceSifBindRpc|sceKernelCreateThread|sys_ppu_thread"),
         ],
@@ -60,4 +60,5 @@
         ],
     },
 }
+
 

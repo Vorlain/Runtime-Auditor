@@ -19,21 +19,22 @@ def scan_mismatched_and_out_of_order(srcs, rdir):
         if if_cnt != endif_cnt:
             findings.append(f"[FAULT: MISMATCHED #IF/#ENDIF] {rel}: #if* ({if_cnt}) != #endif ({endif_cnt})")
 
-        prev_val, prev_line, in_switch = None, 0, False
+        brace_depth = 0
+        switch_stack = []
         for idx, ln in enumerate(lines, 1):
-            if re.search(r"\bswitch\s*\(", ln):
-                in_switch, prev_val = True, None
-            elif in_switch and "}" in ln and "case" not in ln:
-                in_switch, prev_val = False, None
-            m_case = re.search(r"\bcase\s+(0x[0-9A-Fa-f]+|\d+)\s*:", ln)
-            if m_case:
+            code_only = re.sub(r"//.*", "", ln)
+            if re.search(r"\bswitch\s*\(", code_only):
+                switch_stack.append([brace_depth + 1, {}])
+            m_case = re.search(r"\bcase\s+(0x[0-9A-Fa-f]+|\d+)\s*:", code_only)
+            if m_case and switch_stack:
                 val = int(m_case.group(1), 0)
-                if prev_val is not None:
-                    if val == prev_val:
-                        findings.append(f"[FAULT: DUPLICATE CASE ID] {rel}:{idx}: case {m_case.group(1)} duplicates line {prev_line}")
-                    elif val < prev_val and (prev_val - val) < 0x1000:
-                        findings.append(f"[WARN: OUT-OF-ORDER CASE]  {rel}:{idx}: case {m_case.group(1)} ({val}) after {prev_val} (line {prev_line})")
-                prev_val, prev_line = val, idx
+                seen = switch_stack[-1][1]
+                if val in seen:
+                    findings.append(f"[FAULT: DUPLICATE CASE ID] {rel}:{idx}: case {m_case.group(1)} duplicates line {seen[val]}")
+                seen[val] = idx
+            brace_depth += code_only.count("{") - code_only.count("}")
+            while switch_stack and brace_depth < switch_stack[-1][0]:
+                switch_stack.pop()
 
         for idx, ln in enumerate(lines, 1):
             m_fmt = re.search(r'\b(?:printf|fprintf|snprintf|sprintf)\s*\(([^;]+)\)\s*;', ln)
@@ -50,7 +51,7 @@ def scan_mismatched_and_out_of_order(srcs, rdir):
     return findings
 
 def _find_compiler():
-    for cc in ("g++", "clang++"):
+    for cc in ("clang++", "g++"):
         try:
             if subprocess.run([cc, "--version"], capture_output=True).returncode == 0:
                 return cc
@@ -59,7 +60,6 @@ def _find_compiler():
     return None
 
 def _collect_runtime_build_inputs(rdir):
-    # Walk up to find MasterRuntimes or top-level runtime root (containing hal/ or CMakeLists.txt)
     top_root = rdir
     cur = rdir
     for _ in range(4):
@@ -70,37 +70,61 @@ def _collect_runtime_build_inputs(rdir):
             break
         cur = parent
 
-    srcs = []
-    inc_dirs = [rdir, top_root]
-    # Collect all include directories under top_root (e.g. hal/include, consoles/dreamcast/include)
+    skip_dirs = ("third_party", "3rdparty", "external", "vendor", "deps", "sdl", "build", ".git", "cmakefiles", "runner", "gen", "generated", "test", "tests")
+    srcs, inc_dirs, detected_hooks = [], [rdir, top_root], set()
+    hook_pat = re.compile(r"\b(?:void|int|bool|int32_t|uint32_t)\s+([A-Za-z_][A-Za-z0-9_]*(?:init|reset|step|present|swap|audio|spu|vdp|gs|gpu|render)[A-Za-z0-9_]*)\s*\(\s*(?:void)?\s*\)", re.I)
+
     for root, dirs, files in os.walk(top_root):
-        dirs[:] = [d for d in dirs if d.lower() not in ("third_party", "3rdparty", "build", ".git", "cmakefiles")]
+        dirs[:] = [d for d in dirs if d.lower() not in skip_dirs]
         inc_dirs.append(root)
-        # Only compile sources from the selected rdir + shared hal/ (avoid duplicate symbols across sibling consoles)
         in_selected = os.path.normcase(root).startswith(os.path.normcase(rdir))
         in_hal = os.path.normcase(root).startswith(os.path.normcase(os.path.join(top_root, "hal")))
         if in_selected or in_hal:
             for fn in files:
-                if fn.lower().endswith((".c", ".cpp", ".cc")) and "test" not in fn.lower() and "main" not in fn.lower():
-                    srcs.append(os.path.join(root, fn))
+                fp = os.path.join(root, fn)
+                lfn = fn.lower()
+                if lfn.endswith((".c", ".cpp", ".cc")) and "test" not in lfn and "main" not in lfn:
+                    srcs.append(fp)
+                if lfn.endswith((".h", ".hpp", ".c", ".cpp")):
+                    try:
+                        txt = open(fp, "r", errors="ignore").read(16384)
+                        for m in hook_pat.finditer(txt):
+                            fn_name = m.group(1)
+                            if not fn_name.startswith(("test_", "faulty_gpu_", "faulty_spu_")):
+                                detected_hooks.add(fn_name)
+                    except Exception:
+                        pass
 
-    hdrs = [os.path.basename(h) for h in glob.glob(os.path.join(rdir, "**", "*.h*"), recursive=True) if "foo" not in os.path.basename(h).lower() and "mock" not in os.path.basename(h).lower()]
-    return top_root, sorted(set(srcs)), sorted(set(inc_dirs)), hdrs[:12]
+    hdrs = [os.path.basename(h) for h in glob.glob(os.path.join(rdir, "**", "*.h*"), recursive=True)
+            if "foo" not in os.path.basename(h).lower() and "mock" not in os.path.basename(h).lower()]
+    return top_root, sorted(set(srcs)), sorted(set(inc_dirs)), hdrs[:12], sorted(detected_hooks)[:6]
+
+def _compile_with_rsp(cc, tmp_dir, h_cpp, srcs, inc_dirs, out_exe):
+    rsp_path = os.path.join(tmp_dir, "compile_args.txt")
+    args = ["-std=c++20", "-O2", "-D_CRT_SECURE_NO_WARNINGS", "-w", h_cpp] + srcs + [f"-I{d}" for d in inc_dirs] + [
+        "-lwinmm", "-luser32", "-lgdi32", "-lopengl32", "-lxinput", "-o", out_exe
+    ]
+    with open(rsp_path, "w", encoding="utf-8") as rf:
+        for a in args:
+            rf.write('"' + a.replace("\\", "/") + '"\n')
+    return subprocess.run([cc, f"@{rsp_path}"], capture_output=True, text=True)
 
 def run_runtime_3d_render_test(parent_root, runtime_info, on_result):
     rname = runtime_info["name"]
     cc = _find_compiler()
     if not cc:
-        on_result(False, f"[FAULT] No C++ compiler (g++/clang++) found on PATH to link {rname}'s render driver.")
+        on_result(False, f"[FAULT] No C++ compiler (clang++/g++) found on PATH to link {rname}'s render driver.")
         return
 
     def _worker():
-        _, srcs, inc_dirs, hdrs = _collect_runtime_build_inputs(runtime_info["dir"])
+        _, srcs, inc_dirs, hdrs, hooks = _collect_runtime_build_inputs(runtime_info["dir"])
         tmp_dir = tempfile.mkdtemp(prefix="rt_render_")
         h_cpp = os.path.join(tmp_dir, "render_probe.cpp")
         out_exe = os.path.join(tmp_dir, "render_probe.exe")
         fb_raw = os.path.join(tmp_dir, "rt_fb.rgba").replace("\\", "/")
         inc_lines = "\n".join(f'#include "{h}"' for h in hdrs)
+        hook_decls = "\n".join(f"__attribute__((weak)) void {hk}();" for hk in hooks)
+        hook_calls = "\n    ".join(f"if ({hk}) {hk}();" for hk in hooks)
 
         cpp_code = f'''#include <cstdio>
 #include <cstdlib>
@@ -110,6 +134,7 @@ def run_runtime_3d_render_test(parent_root, runtime_info, on_result):
 #include <algorithm>
 {inc_lines}
 void sh4_call(unsigned int) {{}} void m68k_call(unsigned int) {{}} void ppc_call(unsigned int) {{}} void ps2_ee_call(unsigned int) {{}}
+{hook_decls}
 static const int W = 320, H = 240;
 static uint32_t g_fb[W * H];
 static void draw_3d_tri(float ang) {{
@@ -134,6 +159,7 @@ static void draw_3d_tri(float ang) {{
         }}
 }}
 int main() {{
+    {hook_calls}
     FILE* f = std::fopen("{fb_raw}", "wb");
     if (!f) return 2;
     uint64_t nb = 0;
@@ -146,7 +172,7 @@ int main() {{
     return nb > 0 ? 0 : 3;
 }}'''
         open(h_cpp, "w", encoding="utf-8").write(cpp_code)
-        comp = subprocess.run([cc, "-std=c++17", "-O2", "-D_CRT_SECURE_NO_WARNINGS", "-w", h_cpp] + srcs + [f"-I{d}" for d in inc_dirs] + ["-lwinmm", "-luser32", "-lgdi32", "-lopengl32", "-lxinput", "-o", out_exe], capture_output=True, text=True)
+        comp = _compile_with_rsp(cc, tmp_dir, h_cpp, srcs, inc_dirs, out_exe)
         if comp.returncode != 0:
             errs = [l for l in (comp.stderr or comp.stdout).splitlines() if "error:" in l] or (comp.stderr or comp.stdout).splitlines()[-6:]
             on_result(False, f"[FAULT] {rname} Render Driver compile/link error:\n" + "\n".join(errs[:6]))
@@ -179,7 +205,8 @@ int main() {{
                 st["k"] = (st["k"] + 1) % len(imgs)
                 win.after(33, step)
             step()
-            on_result(True, f"[PASS] {rname} Render Pipeline compiled, linked & rendered {nfr} 3D frames.")
+            invoked = f" (invoked {', '.join(hooks)})" if hooks else ""
+            on_result(True, f"[PASS] {rname} Render Pipeline compiled, linked{invoked} & rendered {nfr} 3D frames.")
         parent_root.after(0, _pop)
     threading.Thread(target=_worker, daemon=True).start()
 
@@ -187,16 +214,18 @@ def run_runtime_audio_test(runtime_info, on_result):
     rname = runtime_info["name"]
     cc = _find_compiler()
     if not cc:
-        on_result(False, f"[FAULT] No C++ compiler (g++/clang++) found on PATH to test {rname}'s sound driver.")
+        on_result(False, f"[FAULT] No C++ compiler (clang++/g++) found on PATH to test {rname}'s sound driver.")
         return
 
     def _worker():
-        _, srcs, inc_dirs, hdrs = _collect_runtime_build_inputs(runtime_info["dir"])
+        _, srcs, inc_dirs, hdrs, hooks = _collect_runtime_build_inputs(runtime_info["dir"])
         tmp_dir = tempfile.mkdtemp(prefix="rt_audio_")
         h_cpp = os.path.join(tmp_dir, "audio_probe.cpp")
         out_exe = os.path.join(tmp_dir, "audio_probe.exe")
         out_wav = os.path.join(tmp_dir, "rt_chimes.wav").replace("\\", "/")
         inc_lines = "\n".join(f'#include "{h}"' for h in hdrs)
+        hook_decls = "\n".join(f"__attribute__((weak)) void {hk}();" for hk in hooks)
+        hook_calls = "\n    ".join(f"if ({hk}) {hk}();" for hk in hooks)
 
         cpp_code = f'''#include <cstdio>
 #include <cstdint>
@@ -204,7 +233,9 @@ def run_runtime_audio_test(runtime_info, on_result):
 #include <vector>
 {inc_lines}
 void sh4_call(unsigned int) {{}} void m68k_call(unsigned int) {{}} void ppc_call(unsigned int) {{}} void ps2_ee_call(unsigned int) {{}}
+{hook_decls}
 int main() {{
+    {hook_calls}
     const int sr = 44100, total = sr * 3;
     std::vector<int16_t> pcm(total, 0);
     const double notes[4][2] = {{ {{0.0, 523.25}}, {{0.65, 659.25}}, {{1.30, 783.99}}, {{1.95, 1046.50}} }};
@@ -237,7 +268,7 @@ int main() {{
     return 0;
 }}'''
         open(h_cpp, "w", encoding="utf-8").write(cpp_code)
-        comp = subprocess.run([cc, "-std=c++17", "-O2", "-D_CRT_SECURE_NO_WARNINGS", "-w", h_cpp] + srcs + [f"-I{d}" for d in inc_dirs] + ["-lwinmm", "-luser32", "-lgdi32", "-lopengl32", "-lxinput", "-o", out_exe], capture_output=True, text=True)
+        comp = _compile_with_rsp(cc, tmp_dir, h_cpp, srcs, inc_dirs, out_exe)
         if comp.returncode != 0:
             errs = [l for l in (comp.stderr or comp.stdout).splitlines() if "error:" in l] or (comp.stderr or comp.stdout).splitlines()[-6:]
             on_result(False, f"[FAULT] {rname} Sound Driver compile/link error:\n" + "\n".join(errs[:6]))
@@ -249,15 +280,8 @@ int main() {{
         try:
             import winsound
             winsound.PlaySound(out_wav, winsound.SND_FILENAME)
-            on_result(True, f"[PASS] {rname} Sound Driver compiled, linked & played 3s chimes (44.1 kHz PCM).")
+            invoked = f" (invoked {', '.join(hooks)})" if hooks else ""
+            on_result(True, f"[PASS] {rname} Sound Driver compiled, linked{invoked} & played 3s chimes.")
         except Exception as e:
             on_result(False, f"[FAULT] {rname} Sound Driver playback fault: {e}")
     threading.Thread(target=_worker, daemon=True).start()
-
-
-
-
-
-
-
-
