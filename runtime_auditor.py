@@ -1,4 +1,4 @@
-ï»¿import os, re, glob, threading, datetime
+import os, re, glob, threading, datetime
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from profiles import CONSOLE_PROFILES
@@ -7,7 +7,7 @@ from hw_tests import scan_mismatched_and_out_of_order, run_runtime_3d_render_tes
 class RuntimeAuditorApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("Runtime Auditor â€” Console Runtime Implementation Scanner")
+        self.root.title("Runtime Auditor — Console Runtime Implementation Scanner")
         self.root.geometry("1150x780")
         self.root.configure(bg="#16181d")
         self.root_dir = r"D:\Recompile Projects" if os.path.isdir(r"D:\Recompile Projects") else os.getcwd()
@@ -284,14 +284,14 @@ class RuntimeAuditorApp:
             # Scan for MMIO / Hardware Registers & Syscall / RPC IDs
             for m in re.finditer(r"\b0x(?:1[0-9A-Fa-f]{7}|04[0-9A-Fa-f]{6}|8000[0-9A-Fa-f]{4}|534E4446)\b", content):
                 mmio_addrs.add(m.group(0))
-            for m in re.finditer(r"(?:(?:syscall|sid|fno|cmd|irq|cause)\s*==?\s*(0x[0-9A-Fa-f]+|\d+)|case\s+(0x[0-9A-Fa-f]{1,4})\s*:)", content, re.I):
+            for m in re.finditer(r"(?:(?:syscall|svc_id|sid|fno|cmd_id|cmd|irq|cause)\s*==\s*(0x[0-9A-Fa-f]+u?|\d+u?)|case\s+(0x[0-9A-Fa-f]{1,4}u?)\s*:)", content, re.I):
                 syscalls_rpcs.add(f"{m.group(0)}  ({rel})")
 
         blob = "\n".join(full_code)
         s1.append(f"\nTotal Runtime Code: {total_lines} lines across {len(srcs)} files")
 
         # Tab 2: Driver & Hardware Coverage
-        s2.append(f"[Driver & Hardware Subsystem Coverage â€” {plat}]")
+        s2.append(f"[Driver & Hardware Subsystem Coverage — {plat}]")
         for label, pat in prof["checks"]:
             matches = re.findall(pat, blob, re.I)
             if len(matches) >= 3:
