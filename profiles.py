@@ -1,4 +1,4 @@
-﻿CONSOLE_PROFILES = {
+CONSOLE_PROFILES = {
     "PlayStation Family (PS1 / PSP / Vita / PS2 / PS3 / PS4 / PS5)": {
         "detect": r"ps2_image\.bin|ps2_ee\.c|SLUS_|SCUS_|SLES_|EBOOT\.BIN|sce_|cell|libkernel|ps2_recomp|ps3|ps4|ps5|vita",
         "mod_regex": r"(?:cdrom0?:[^\x00-\x1F\"<>|]{3,55}|disc0:[^\x00-\x1F\"<>|]{3,55}|app0:[^\x00-\x1F\"<>|]{3,55}|[A-Za-z0-9_]{2,20}\.(?:IRX|NBM|PRX|SPRX|SELF|ERX)|(?:lib|sce|cell)[A-Za-z0-9_]{2,28})",
@@ -26,15 +26,15 @@
         ],
     },
     "Nintendo Family (NES / SNES / GB / GBA / N64 / DS / 3DS / GC / Wii / Wii U / Switch 1-2)": {
-        "detect": r"n64recomp|ultramodern|gekko|ppc_gx|gx_|GXBegin|DVDRead|main\.dol|osRecvMesg|gx2|nn::|amiibo|pretendo|wiimmfi|\.z64|\.nds|\.3ds|\.rpx|\.nro",
+        "detect": r"n64recomp|ultramodern|gekko|ppc_gx|gx_|GXBegin|DVDRead|main\.dol|osRecvMesg|gx2|nn::|amiibo|pretendo|wiimmfi|\.z64|\.nds|\.3ds|\.rpx|\.nro|pica200|hle3ds|3ds_svc|3ds_mem|gsp::Gpu|fs:USER|hid:USER|dsp::DSP|apt:U",
         "mod_regex": r"(?:os[A-Z][A-Za-z0-9_]{2,28}|GX[A-Z][A-Za-z0-9_]{2,28}|DVD[A-Z][A-Za-z0-9_]{2,28}|AX[A-Z][A-Za-z0-9_]{2,28}|PAD[A-Z][A-Za-z0-9_]{2,28}|WPAD[A-Z][A-Za-z0-9_]{2,28}|nn::[a-z0-9_:]+)",
         "checks": [
-            ("2D/3D GPU Pipeline (PPU, RDP/RSP, GX, PICA200, GX2, NVN)", r"gSP|gDP|F3DEX|GXBegin|GX2|nvn|ultramodern|rt64"),
-            ("Cartridge / GameCard / Optical Disc & Save Media", r"osPi|DVDRead|DVDOpen|fs::|osEeprom|osFlash|CARDMount"),
-            ("Audio DSP / AI / AX / NDSP / Audren", r"osAi|AXInit|AIInit|ndsp|audren"),
-            ("Controllers, Touch, Motion & Amiibo NFC", r"osCont|PADRead|WPAD|hid::|nfp|amiibo"),
-            ("Video Interface & Framebuffer Scanout (VI)", r"osVi|VIConfigure|vi::"),
-            ("Online Services, Pretendo & Wiimmfi Networking", r"SOInit|EXI|pretendo|wiimmfi|nifm|socket"),
+            ("2D/3D GPU Pipeline (PPU, RDP/RSP, GX, PICA200, GX2, NVN)", r"gSP|gDP|F3DEX|GXBegin|GX2|nvn|ultramodern|rt64|pica200|gsp::Gpu|PicaVertex"),
+            ("Cartridge / GameCard / Optical Disc & Save Media", r"osPi|DVDRead|DVDOpen|fs::|fs:USER|osEeprom|osFlash|CARDMount|romfs"),
+            ("Audio DSP / AI / AX / NDSP / Audren", r"osAi|AXInit|AIInit|ndsp|audren|dsp::DSP|hle3ds_audio"),
+            ("Controllers, Touch, Motion & Amiibo NFC", r"osCont|PADRead|WPAD|hid::|hid:USER|nfp|amiibo"),
+            ("Video Interface & Framebuffer Scanout (VI)", r"osVi|VIConfigure|vi::|pica200_dx11_present|screen_id"),
+            ("Online Services, Pretendo & Wiimmfi Networking", r"SOInit|EXI|pretendo|wiimmfi|nifm|socket|soc:U|http:C|frd:u|hle3ds_net"),
         ],
     },
     "Sega Family (SMS / GG / Genesis / Sega CD / 32X / Saturn / Dreamcast)": {
