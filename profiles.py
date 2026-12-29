@@ -26,7 +26,7 @@ CONSOLE_PROFILES = {
         ],
     },
     "Nintendo Family (NES / SNES / GB / GBA / N64 / DS / 3DS / GC / Wii / Wii U / Switch 1-2)": {
-        "detect": r"n64recomp|ultramodern|gekko|ppc_gx|gx_|GXBegin|DVDRead|main\.dol|osRecvMesg|gx2|nn::|amiibo|pretendo|wiimmfi|\.z64|\.nds|\.3ds|\.rpx|\.nro|pica200|hle3ds|3ds_svc|3ds_mem|gsp::Gpu|fs:USER|hid:USER|dsp::DSP|apt:U",
+        "detect": r"n64recomp|ultramodern|gekko|ppc_gx|gx_|GXBegin|DVDRead|main\.dol|osRecvMesg|gx2|nn::|amiibo|pretendo|wiimmfi|\.z64|\.nds|\.3ds|\.rpx|\.nro|pica200|hle3ds|3ds_svc|3ds_mem|gsp::Gpu|fs:USER|hid:USER|dsp::DSP|apt:U|libctru|ctru|citra|azahar|ncch|exefs|romfs|shbin|dvle|dvlb|arm11|3ds_recomp|\b3ds\b",
         "mod_regex": r"(?:os[A-Z][A-Za-z0-9_]{2,28}|GX[A-Z][A-Za-z0-9_]{2,28}|DVD[A-Z][A-Za-z0-9_]{2,28}|AX[A-Z][A-Za-z0-9_]{2,28}|PAD[A-Z][A-Za-z0-9_]{2,28}|WPAD[A-Z][A-Za-z0-9_]{2,28}|nn::[a-z0-9_:]+)",
         "checks": [
             ("2D/3D GPU Pipeline (PPU, RDP/RSP, GX, PICA200, GX2, NVN)", r"gSP|gDP|F3DEX|GXBegin|GX2|nvn|ultramodern|rt64|pica200|gsp::Gpu|PicaVertex"),
